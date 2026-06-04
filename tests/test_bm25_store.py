@@ -125,5 +125,65 @@ def test_bm25store_delete(temp_dir):
     assert store.doc_count() == 1
 
 
+def test_bm25store_incremental_tokenization(temp_dir):
+    """Incremental add_documents must tokenize ONLY the new docs, not re-tokenize
+    the whole corpus each time (PERFORMANCE.md 2.2)."""
+    try:
+        from semlix.stores import BM25sStore
+    except ImportError:
+        pytest.skip("bm25s not installed")
+
+    store = BM25sStore.create(temp_dir, fields=["content"])
+
+    # Count how many texts get tokenized across all add() calls.
+    calls = {"n": 0}
+    original = store._tokenize_with_analyzer
+
+    def counting(text):
+        calls["n"] += 1
+        return original(text)
+
+    store._tokenize_with_analyzer = counting
+
+    store.add_documents([{"id": "1", "content": "python programming"}])
+    store.add_documents([{"id": "2", "content": "database queries"}])
+    store.add_documents([{"id": "3", "content": "machine learning"}])
+
+    # 3 docs added one at a time => exactly 3 tokenizations (not 1+2+3=6).
+    assert calls["n"] == 3
+    assert store.doc_count() == 3
+    assert len(store.corpus_tokens) == 3
+
+
+def test_bm25store_incremental_matches_bulk():
+    """Adding docs incrementally yields the same ranking as one bulk add."""
+    try:
+        from semlix.stores import BM25sStore
+    except ImportError:
+        pytest.skip("bm25s not installed")
+
+    docs = [
+        {"id": "1", "content": "python programming language"},
+        {"id": "2", "content": "database query optimization"},
+        {"id": "3", "content": "python data science"},
+    ]
+
+    d1, d2 = tempfile.mkdtemp(), tempfile.mkdtemp()
+    try:
+        bulk = BM25sStore.create(d1, fields=["content"])
+        bulk.add_documents(docs)
+
+        incr = BM25sStore.create(d2, fields=["content"])
+        for d in docs:
+            incr.add_documents([d])
+
+        bulk_hits = [(r.doc_id, round(r.score, 5)) for r in bulk.search("python", k=5)]
+        incr_hits = [(r.doc_id, round(r.score, 5)) for r in incr.search("python", k=5)]
+        assert bulk_hits == incr_hits
+    finally:
+        shutil.rmtree(d1, ignore_errors=True)
+        shutil.rmtree(d2, ignore_errors=True)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
