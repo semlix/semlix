@@ -58,6 +58,19 @@ import time. Unlocking this requires either:
 - compiling the entire subclass tree, which isn't possible for user-defined
   analyzers.
 
+**Tried and rejected (2026-06):** decorating `Composable`/`Tokenizer`/`Filter`
+with `@mypyc_attr(allow_interpreted_subclasses=True)`. Two blockers:
+- Getting `mypyc_attr` into a *compiled* module without making `mypy_extensions`
+  a hard runtime dependency doesn't work: an unconditional import breaks the
+  pure-Python install, and a `TYPE_CHECKING` guard fails at runtime inside a
+  compiled module (mypyc folds `TYPE_CHECKING` to True and the eliminated `else`
+  raises "Reached allegedly unreachable code").
+- Even if wired up, `allow_interpreted_subclasses` turns off the fast dispatch
+  that would produce the speedup — and `formats.py` compiled alone already
+  showed ~0 gain because `word_values()` calls back into the interpreted
+  analyzer. So the realistic win needs an actual refactor of the analysis
+  pipeline (or a different acceleration strategy), not a mypyc drop-in.
+
 `formats.py` is already mypyc-ready (its `__eq__` avoids `__dict__`, which native
 classes lack) but is left out of `NATIVE_MODULES`: compiled on its own it shows
 no gain, because `word_values()` immediately calls back into the interpreted
