@@ -46,10 +46,9 @@ def _varint(i):
 
 
 _varint_cache_size = 512
-_varint_cache = []
-for i in xrange(0, _varint_cache_size):
-    _varint_cache.append(_varint(i))
-_varint_cache = tuple(_varint_cache)
+# Build the cache tuple directly (don't reassign a list to a tuple: keeps the
+# binding's type stable so the module can be compiled with mypyc).
+_varint_cache = tuple(_varint(i) for i in range(_varint_cache_size))
 
 
 def varint(i):
@@ -61,12 +60,14 @@ def varint(i):
 
 
 def varint_to_int(vi):
-    b = ord(vi[0])
+    # vi is a bytes object; indexing it already yields ints on Python 3, so
+    # don't call ord() (that both crashes here and is slower than indexing).
+    b = vi[0]
     p = 1
     i = b & 0x7f
     shift = 7
     while b & 0x80 != 0:
-        b = ord(vi[p])
+        b = vi[p]
         p += 1
         i |= (b & 0x7F) << shift
         shift += 7
@@ -99,12 +100,12 @@ def read_varint(readfn):
         like file.read().
     """
 
-    b = ord(readfn(1))
+    b = readfn(1)[0]
     i = b & 0x7F
 
     shift = 7
     while b & 0x80 != 0:
-        b = ord(readfn(1))
+        b = readfn(1)[0]
         i |= (b & 0x7F) << shift
         shift += 7
     return i
