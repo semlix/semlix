@@ -52,6 +52,13 @@ The semantic layer (`semantic/`) can sit on **either** engine because both
 expose the same `Index` protocol (`searcher()`, `writer()`, `schema`,
 `doc_count()`).
 
+**Measured (20k docs, `benchmark/bench_engines.py`): bm25s is ~40× faster to
+index and ~57× faster to query** than the pure-Python core — it's the
+"stupidly fast" path, but it's bag-of-words BM25 in memory (no phrases,
+positions, facets, highlighting, or >RAM/incremental indexes). **See
+[`ENGINES.md`](ENGINES.md) for the decision guide** — default to bm25s for raw
+speed / the lexical leg of hybrid; use the core when you need its rich features.
+
 ---
 
 ## 3. Repository map
