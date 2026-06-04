@@ -5,6 +5,19 @@ All notable changes to semlix are documented here. The format is based on
 semantic versioning. The single source of truth for the version is
 `__version__` in `src/semlix/__init__.py`.
 
+## [3.2.1] - 2026-06-04
+
+Documentation-only patch (no code changes).
+
+### Fixed
+- README rendered with reStructuredText artifacts on PyPI (literal ``::`` and a
+  stray "Maintained" heading) although it is declared as Markdown; rewritten as
+  clean Markdown.
+- API docs: the page documenting ``semlix.idsets`` was titled
+  "support.bitvector module"; corrected to "idsets module".
+- Fixed the remaining Sphinx literal-block warning (``releases/3_0.rst``); docs
+  now build with zero warnings.
+
 ## [3.2.0] - 2026-06-04
 
 A modernization + performance + tooling pass. Backward compatible for Python 3
