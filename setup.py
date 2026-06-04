@@ -44,7 +44,8 @@ if __name__ == "__main__":
         url="https://github.com/semlix/semlix",
 
         zip_safe=True,
-        install_requires=['cached-property'],
+        python_requires=">=3.9",
+        install_requires=[],  # pure stdlib core (functools.cached_property since 3.8)
         tests_require=['pytest'],
         extras_require={
             'semantic': [
@@ -67,8 +68,12 @@ if __name__ == "__main__":
         "License :: OSI Approved :: BSD License",
         "Natural Language :: English",
         "Operating System :: OS Independent",
-        "Programming Language :: Python :: 2.5",
         "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
         "Topic :: Software Development :: Libraries :: Python Modules",
         "Topic :: Text Processing :: Indexing",
         ],
