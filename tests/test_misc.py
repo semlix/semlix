@@ -130,3 +130,18 @@ def test_version_object():
 
     assert sv(1, 2, 3).to_int() == 17213488128
     assert sv.from_int(17213488128) == sv(1, 2, 3)
+
+
+def test_varint_roundtrip():
+    # Regression: varint_to_int used ord() on bytes elements, which crashes on
+    # Python 3 (bytes indexing already returns ints). read_varint reads from a
+    # stream. Both must round-trip a range of magnitudes.
+    import io
+    from semlix.util.varints import (varint, varint_to_int, read_varint,
+                                      signed_varint, decode_signed_varint)
+    for n in [0, 1, 127, 128, 16383, 16384, 1 << 20, (1 << 32) - 1, 1 << 50]:
+        enc = varint(n)
+        assert varint_to_int(enc) == n
+        assert read_varint(io.BytesIO(enc).read) == n
+    for n in [-(1 << 40), -2, -1, 0, 1, 2, 1 << 40]:
+        assert decode_signed_varint(varint_to_int(signed_varint(n))) == n

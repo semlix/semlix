@@ -171,10 +171,8 @@ class BaseBitSet(DocIdSet):
                     yield base + i
             base += 8
 
-    def __nonzero__(self):
+    def __bool__(self) -> bool:
         return any(n for n in self._iter_bytes())
-
-    __bool__ = __nonzero__
 
     def __contains__(self, i):
         bucket = i // 8
@@ -467,10 +465,8 @@ class SortedIntSet(DocIdSet):
     def __iter__(self):
         return iter(self.data)
 
-    def __nonzero__(self):
+    def __bool__(self) -> bool:
         return bool(self.data)
-
-    __bool__ = __nonzero__
 
     def __contains__(self, i):
         data = self.data

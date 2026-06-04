@@ -13,6 +13,47 @@ sys.path.insert(0, os.path.abspath("src"))
 from semlix import versionstring
 
 
+# --- Optional native acceleration ------------------------------------------
+# semlix stays pure-Python by default. Set SEMLIX_COMPILE=1 at build time to
+# compile a curated set of hot, mypyc-clean modules into C extensions:
+#
+#     SEMLIX_COMPILE=1 pip install semlix          # needs a C compiler + mypy
+#     pip install "semlix[fast]"                   # pulls mypy, then set the env var
+#
+# If the extensions aren't built, the .py modules are imported as usual, so the
+# library always works without a compiler. Keep this list to modules that pass
+# mypyc cleanly (see NATIVE.md for how to add more).
+# Only modules that both compile cleanly AND pass the full test suite when
+# compiled belong here. Validate any addition with a SEMLIX_COMPILE=1 build +
+# the full pytest run (compiling cleanly is necessary but not sufficient — see
+# NATIVE.md). idsets.py and numeric.py were made mypyc-safe (dropped the py2
+# __nonzero__, replaced math.ceil with integer arithmetic).
+NATIVE_MODULES = [
+    "src/semlix/util/varints.py",
+    "src/semlix/util/numeric.py",
+    "src/semlix/util/text.py",
+    "src/semlix/idsets.py",
+    "src/semlix/automata/lev.py",
+    "src/semlix/support/levenshtein.py",
+]
+# NOTE: the hot OO cluster (analysis/*, codec/whoosh3, matching/*) is NOT here.
+# Those modules compile, but their classes are subclassed by interpreted code
+# (every analyzer/tokenizer/filter in lang/, user-defined analyzers, etc.), and
+# mypyc forbids "interpreted classes inheriting from compiled". Unlocking them
+# needs @mypyc_attr(allow_interpreted_subclasses=True) throughout (with its own
+# dispatch cost) or compiling the whole subclass tree — a larger effort tracked
+# in PERFORMANCE.md. formats.py is mypyc-ready (see its __eq__) but excluded for
+# now: compiled alone it shows no gain because word_values() calls back into the
+# interpreted analyzer.
+
+
+def _build_ext_modules():
+    if os.environ.get("SEMLIX_COMPILE") != "1":
+        return []
+    from mypyc.build import mypycify
+    return mypycify(NATIVE_MODULES, opt_level="3")
+
+
 class PyTest(TestCommand):
     def finalize_options(self):
         TestCommand.finalize_options(self)
@@ -59,7 +100,11 @@ if __name__ == "__main__":
                 'huggingface_hub',  # For HuggingFaceInferenceProvider
                 'faiss-cpu',  # For FaissVectorStore (or faiss-gpu for GPU)
             ],
+            'fast': [
+                'mypy>=1.0',  # build-time: compile NATIVE_MODULES (SEMLIX_COMPILE=1)
+            ],
         },
+        ext_modules=_build_ext_modules(),
         cmdclass={'test': PyTest},
 
         classifiers=[

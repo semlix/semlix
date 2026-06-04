@@ -91,8 +91,33 @@ during modernization.
 at `Projects/semlix/.venv`, with `bm25s` + `PyStemmer` installed so the bm25
 tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycopg2).
 
-**Next up:** Phase 3.2 (matcher `.id()` cache / `__slots__`), the deeper
-field-length reader bypass (3.3 remainder), and Phase 6 native extensions.
+- **Phase 6 (foundation done, tested both ways):** optional **mypyc** native
+  acceleration — `SEMLIX_COMPILE=1` compiles a curated `NATIVE_MODULES` set to
+  C extensions; pure-Python is the default and the automatic fallback (see
+  `NATIVE.md`). Verified set (6): `util/varints.py`, `util/numeric.py`,
+  `util/text.py`, `idsets.py`, `automata/lev.py`, `support/levenshtein.py` —
+  full suite **648 passed** both compiled and interpreted. Build artifacts
+  gitignored.
+  - Found while compiling: `varint_to_int` had a latent **Python-3 bug**
+    (`ord()` on bytes elements — crashes on py3); fixed + regression test.
+    `read_varint` now indexes instead of `ord()`.
+  - `idsets.py` and `numeric.py` were **made mypyc-safe**: dropped the Python-2
+    `__nonzero__` (→ annotated `__bool__`), and replaced `math.ceil` with integer
+    arithmetic (also removes a latent float-rounding edge in `bits_required`).
+  - Key lesson (in NATIVE.md): compiling cleanly ≠ behaving identically — every
+    addition must keep the suite green *with the `.so` present*.
+  - *Hot-cluster ceiling found:* `formats.py` + the analysis modules compile
+    cleanly under mypyc, but the cluster is **subclassed by interpreted code**
+    (every analyzer/tokenizer/filter in `lang/`, user analyzers), and mypyc
+    forbids "interpreted classes inheriting from compiled" at import. So the big
+    indexing win needs either `@mypyc_attr(allow_interpreted_subclasses=True)`
+    on the base classes (which costs dispatch speed) or compiling the whole
+    subclass tree (impossible for user analyzers) — a larger refactor, not a
+    drop-in. `formats.__eq__` was made `__dict__`-free so formats is mypyc-ready
+    when that lands. See NATIVE.md.
+
+**Next up:** make the hot indexing/query cluster mypyc-safe (Phase 6 step-change),
+Phase 3.2 (matcher `.id()` cache / `__slots__`).
 
 ---
 
