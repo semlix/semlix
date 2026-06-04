@@ -40,6 +40,18 @@ from semlix.system import _INT_SIZE, _FLOAT_SIZE
 from semlix.system import pack_uint, unpack_uint, pack_float, unpack_float
 
 
+_fastpath_mod = None
+
+
+def _fastpath():
+    # Lazy import to avoid any import-order surprises during package init.
+    global _fastpath_mod
+    if _fastpath_mod is None:
+        from semlix.analysis import fastpath
+        _fastpath_mod = fastpath
+    return _fastpath_mod
+
+
 # Format base class
 
 class Format(object):
@@ -185,6 +197,13 @@ class Frequency(Format):
 
     def word_values(self, value, analyzer, **kwargs):
         fb = self.field_boost
+
+        fast = _fastpath().count_terms(analyzer, value, kwargs)
+        if fast is not None:
+            # boost is always 1.0 in the standard chain, so weight == freq.
+            return ((w, freq, freq * fb, pack_uint(freq))
+                    for w, freq in fast.items())
+
         length = 0
         freqs = defaultdict(int)
         weights = defaultdict(float)
@@ -220,6 +239,14 @@ class Positions(Format):
 
     def word_values(self, value, analyzer, **kwargs):
         fb = self.field_boost
+
+        fast = _fastpath().position_terms(analyzer, value, kwargs)
+        if fast is not None:
+            # boost is always 1.0 in the standard chain, so weight == freq.
+            for w, poslist in fast.items():
+                yield (w, len(poslist), len(poslist) * fb, self.encode(poslist))
+            return
+
         poses = defaultdict(list)
         weights = defaultdict(float)
         kwargs["positions"] = True

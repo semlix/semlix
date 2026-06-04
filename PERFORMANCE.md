@@ -22,6 +22,24 @@ semantic/vector/BM25 path.
 
 ## Progress log
 
+**2026-06-04 (cont.) — StandardAnalyzer indexing fast path.** Added a fused
+tokenize+lowercase+stop+count path (`analysis/fastpath.py`) used by
+`Frequency`/`Positions.word_values` when the field uses exactly the standard
+chain (`RegexTokenizer(default) | LowercaseFilter | StopFilter`); everything else
+(stemming, custom filters, char offsets, list values) falls back to the token
+pipeline. Output is asserted **bit-for-bit identical** to the generic path
+(`tests/test_fastpath.py`, full suite 652 passed).
+- Isolated: **1.8× pure-Python, 4.3× compiled** vs the generic token pipeline.
+- **End-to-end indexing: only ~1.05× (5%)** — measured with a controlled in-process
+  A/B (15k docs, fast path 15000/15000 active). **Key finding:** tokenization is
+  only ~15% of indexing time; the **codec/posting-write layer dominates** (it's
+  the real "stupidly fast" target). Shipped the pure-Python fast path (safe,
+  universal, no build deps); did **not** add the Cython variant — the extra ~5%
+  on a 5% slice isn't worth a second build toolchain. The codec is the same
+  OO-coupled pure-Python that hits the mypyc interpreted-subclass ceiling, so the
+  big indexing win needs a codec rewrite (or leaning on the bm25s engine).
+
+
 **2026-06-04 — Phase 0 ✅, Phase 1 ✅, partial Phase 2/3.** All landed with the
 full suite green (**630 passed, 46 skipped**) and measured on
 `benchmark/bench_core.py` / `profile_core.py`.
