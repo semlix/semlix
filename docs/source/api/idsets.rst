@@ -1,6 +1,6 @@
-============================
-``support.bitvector`` module
-============================
+=================
+``idsets`` module
+=================
 
 .. automodule:: semlix.idsets
 

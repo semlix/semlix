@@ -1,6 +1,3 @@
-Maintained
-==============
-
 About semlix
 ============
 
@@ -71,19 +68,19 @@ Installing semlix
 
 Requires **Python 3.9+**. Install from PyPI: https://pypi.org/project/semlix/
 
-Basic installation::
+Basic installation:
 
     pip install semlix
 
-For semantic search capabilities::
+For semantic search capabilities:
 
     pip install semlix[semantic]
 
-For full semantic search with all providers and FAISS support::
+For full semantic search with all providers and FAISS support:
 
     pip install semlix[semantic-full]
 
-Or using `uv`::
+Or using `uv`:
 
     uv pip install semlix[semantic-full]
 
@@ -105,7 +102,7 @@ Key features:
 * **Result Fusion**: Multiple fusion algorithms (RRF, Linear, DBSF) for optimal ranking
 * **Backward Compatible**: Existing Whoosh code continues to work without modification
 
-Quick example::
+Quick example:
 
     >>> from semlix.index import create_in
     >>> from semlix.fields import Schema, TEXT, ID
