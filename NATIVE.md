@@ -35,13 +35,14 @@ See `NATIVE_MODULES` in `setup.py`. Current set (all verified to pass the full
 test suite when compiled):
 
 - `semlix/util/varints.py`
+- `semlix/util/numeric.py` (sortable encoding, field-length bytes)
 - `semlix/util/text.py`
+- `semlix/idsets.py` (`BitSet` — filter / docid sets)
 - `semlix/automata/lev.py` (Levenshtein automaton — fuzzy search)
 - `semlix/support/levenshtein.py` (edit distance — spelling/fuzzy)
 
-Current gains are **modest** (~1.1–1.2× on these leaf operations); they are the
-foundation. The large wins live in the hot indexing/query cluster
-(`formats.py`, `codec/whoosh3.py`, the analysis pipeline) — see PERFORMANCE.md.
+The large wins still live in the hot indexing/query cluster (`formats.py`,
+`codec/whoosh3.py`, the analysis pipeline) — see PERFORMANCE.md.
 
 ## Adding a module
 
@@ -52,10 +53,14 @@ full suite, not just the compiler:
 1. Add the path to `NATIVE_MODULES` in `setup.py`.
 2. `SEMLIX_COMPILE=1 python setup.py build_ext --inplace`
 3. `pytest tests/` — **must stay green with the `.so` present.**
-4. If anything fails, remove it. Known offenders so far:
-   - `idsets.py` — a Python-2 `__nonzero__` method and an `array` interaction.
-   - `numeric.py` — a `math.ceil` interaction under mypyc.
-   Both compile without type errors but change behavior when compiled.
+4. If anything fails, either make the module mypyc-safe or remove it. Patterns
+   that bite (all fixed in the current set, kept here as a guide):
+   - Python-2 `__nonzero__` — mypyc can't compile it; define `__bool__(self) ->
+     bool` directly (annotate the return type).
+   - `math.ceil` / `math.floor` — can fail at runtime under mypyc; use integer
+     arithmetic (`(a + b - 1) // b`, `(n - 1).bit_length()`, etc.).
+   - Reassigning a binding to a different type (e.g. a list then a tuple) — keep
+     the type stable.
 
 Build artifacts (`*.so`, `build/`, generated `*.c`) are gitignored — never
 commit them.

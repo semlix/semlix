@@ -24,12 +24,15 @@ from semlix import versionstring
 # library always works without a compiler. Keep this list to modules that pass
 # mypyc cleanly (see NATIVE.md for how to add more).
 # Only modules that both compile cleanly AND pass the full test suite when
-# compiled belong here. (idsets.py and numeric.py compile but change behavior
-# under mypyc — a py2 __nonzero__ leftover and a math.ceil interaction — so they
-# stay interpreted. Validate any addition with: SEMLIX_COMPILE=1 build + pytest.)
+# compiled belong here. Validate any addition with a SEMLIX_COMPILE=1 build +
+# the full pytest run (compiling cleanly is necessary but not sufficient — see
+# NATIVE.md). idsets.py and numeric.py were made mypyc-safe (dropped the py2
+# __nonzero__, replaced math.ceil with integer arithmetic).
 NATIVE_MODULES = [
     "src/semlix/util/varints.py",
+    "src/semlix/util/numeric.py",
     "src/semlix/util/text.py",
+    "src/semlix/idsets.py",
     "src/semlix/automata/lev.py",
     "src/semlix/support/levenshtein.py",
 ]

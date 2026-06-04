@@ -25,7 +25,7 @@
 # those of the authors and should not be interpreted as representing official
 # policies, either expressed or implied, of Matt Chaput.
 
-import math, struct
+import struct
 from array import array
 from bisect import bisect_left
 from struct import pack, unpack
@@ -60,7 +60,10 @@ def bits_required(maxnum):
     integer.
     """
 
-    return max(1, math.ceil(math.log(maxnum, 2)))
+    # ceil(log2(maxnum)) as exact integer arithmetic — equals the bit length of
+    # (maxnum - 1). Avoids float rounding and the math.ceil() call (which mypyc
+    # cannot compile reliably).
+    return max(1, (maxnum - 1).bit_length())
 
 
 def typecode_required(maxnum):
@@ -87,8 +90,8 @@ def max_value(bitcount):
 
 
 def bytes_for_bits(bitcount):
-    r = int(math.ceil((bitcount + 1) / 8.0))
-    return r
+    # ceil((bitcount + 1) / 8) via integer arithmetic (no math.ceil for mypyc).
+    return (bitcount + 8) // 8
 
 
 # Functions for converting numbers to and from sortable representations
