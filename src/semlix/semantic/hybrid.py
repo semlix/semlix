@@ -6,6 +6,7 @@ for performing hybrid search queries.
 
 from __future__ import annotations
 
+import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, TYPE_CHECKING
 
@@ -107,7 +108,8 @@ class HybridSearcher:
         id_field: str = "id",
         alpha: float = 0.5,
         fusion_method: FusionMethod | str = FusionMethod.RRF,
-        rrf_k: int = 60
+        rrf_k: int = 60,
+        query_cache_size: int = 128
     ):
         """Initialize hybrid searcher.
         
@@ -131,7 +133,13 @@ class HybridSearcher:
         self.id_field = id_field
         self.alpha = alpha
         self.rrf_k = rrf_k
-        
+
+        # Small bounded cache of query string -> embedding. Embedding a query is
+        # the dominant cost of the semantic side (5-100 ms); repeated/interactive
+        # queries hit the cache instead. (PERFORMANCE.md 2.3)
+        self._query_cache_size = query_cache_size
+        self._query_cache: Dict[str, Any] = {}
+
         # Handle string fusion method
         if isinstance(fusion_method, str):
             fusion_method = FusionMethod(fusion_method)
@@ -153,7 +161,8 @@ class HybridSearcher:
         semantic_limit: int | None = None,
         filter_query: str | None = None,
         highlight_fields: List[str] | None = None,
-        fusion_method: FusionMethod | str | None = None
+        fusion_method: FusionMethod | str | None = None,
+        parallel: bool = True
     ) -> List[HybridSearchResult]:
         """Execute hybrid search.
         
@@ -169,7 +178,11 @@ class HybridSearcher:
             filter_query: Additional semlix query string to filter results
             highlight_fields: Fields to generate highlights for
             fusion_method: Override default fusion method for this search
-            
+            parallel: Run the lexical and semantic searches concurrently
+                (default True). They are independent and both release the GIL
+                (semlix I/O, numpy, model inference), so this overlaps their
+                latency. Set False to force sequential execution.
+
         Returns:
             List of HybridSearchResult sorted by combined score
         
@@ -195,10 +208,33 @@ class HybridSearcher:
         else:
             fusion_method = self.fusion_method
         
-        # Execute both searches
-        lexical_results = self._lexical_search(query, lexical_limit, filter_query)
-        semantic_results = self._semantic_search(query, semantic_limit)
-        
+        # Decide which sides to run. When alpha pins the weight fully to one
+        # side (the *_only modes), skip the other search entirely — it cannot
+        # affect the ranking and would only waste an index scan or an embed call.
+        run_lexical = alpha < 1.0
+        run_semantic = alpha > 0.0
+        lexical_results: List[tuple[str, float]] = []
+        semantic_results: List[tuple[str, float]] = []
+
+        if run_lexical and run_semantic and parallel:
+            # Both sides are independent and GIL-releasing, so overlap them.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                lex_future = pool.submit(
+                    self._lexical_search, query, lexical_limit, filter_query
+                )
+                sem_future = pool.submit(
+                    self._semantic_search, query, semantic_limit
+                )
+                lexical_results = lex_future.result()
+                semantic_results = sem_future.result()
+        else:
+            if run_lexical:
+                lexical_results = self._lexical_search(
+                    query, lexical_limit, filter_query
+                )
+            if run_semantic:
+                semantic_results = self._semantic_search(query, semantic_limit)
+
         # Fuse results
         fused = self._fuse_results(lexical_results, semantic_results, alpha, fusion_method)
         
@@ -288,18 +324,33 @@ class HybridSearcher:
         
         return results
     
+    def _encode_query(self, query: str):
+        """Embed a query string, using the bounded query cache.
+
+        Returns a fresh copy so callers (and vector stores that normalize in
+        place) can never mutate the cached array.
+        """
+        cached = self._query_cache.get(query)
+        if cached is None:
+            cached = self.embedder.encode([query])[0]
+            if self._query_cache_size:
+                if len(self._query_cache) >= self._query_cache_size:
+                    # Evict oldest (dicts preserve insertion order).
+                    self._query_cache.pop(next(iter(self._query_cache)))
+                self._query_cache[query] = cached
+        return cached.copy()
+
     def _semantic_search(
         self,
         query: str,
         limit: int
     ) -> List[tuple[str, float]]:
         """Execute semantic vector search."""
-        # Generate query embedding
-        query_embedding = self.embedder.encode([query])[0]
-        
+        query_embedding = self._encode_query(query)
+
         # Search vector store
         vector_results = self.vector_store.search(query_embedding, k=limit)
-        
+
         return [(r.doc_id, r.score) for r in vector_results]
     
     def _fuse_results(
