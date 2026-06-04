@@ -431,6 +431,25 @@ class W3PerDocReader(base.PerDocumentReader):
         if lbyte:
             return byte_to_length(lbyte)
 
+    def field_length_reader(self, fieldname):
+        # Bind the length column reader once so scoring can look up a document's
+        # field length with a single column index + table lookup, instead of
+        # re-resolving the column (string concat + dict lookup) on every scored
+        # document. (PERFORMANCE.md 3.3)
+        reader = self._cached_reader(_lenfield(fieldname), LENGTHS_COLUMN)
+        if reader is None:
+            return lambda docnum: 1
+
+        b2l = byte_to_length
+
+        def get_length(docnum):
+            lbyte = reader[docnum]
+            # A matched document always has >= 1 term in the field, so lbyte is
+            # never 0 here; fall back to 1 defensively to mirror the default.
+            return b2l(lbyte) if lbyte else 1
+
+        return get_length
+
     def field_length(self, fieldname):
         return self._segment._fieldlengths.get(fieldname, 0)
 
@@ -1117,7 +1136,7 @@ class W3LeafMatcher(LeafMatcher):
         vs = self._data[2]
         if fixedsize is None or fixedsize < 0:
             self._values = vs
-        elif fixedsize is 0:
+        elif fixedsize == 0:
             self._values = (None,) * self._blocklength
         else:
             assert isinstance(vs, bytes_type)

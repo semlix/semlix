@@ -168,7 +168,39 @@ class TestNumpyVectorStore:
             
             assert len(original_results) == len(loaded_results)
             assert original_results[0].doc_id == loaded_results[0].doc_id
-    
+
+    def test_save_is_pickle_free(self, numpy_store):
+        # Phase 4.1: the saved file must be a safe numpy .npz (zip), loadable
+        # with allow_pickle=False — no arbitrary-code-execution on load.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "store.bin"
+            numpy_store.save(path)
+            with open(path, "rb") as f:
+                assert f.read(2) == b"PK"  # zip magic -> npz, not a pickle
+            with np.load(path, allow_pickle=False) as npz:
+                assert "embeddings" in npz and "sidecar" in npz
+
+    def test_load_legacy_pickle(self):
+        # Old pickle-format stores must still load (with a deprecation warning).
+        import pickle
+        from semlix.semantic.stores import NumpyVectorStore
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "old.pkl"
+            emb = np.random.randn(2, 4).astype(np.float32)
+            with open(path, "wb") as f:
+                pickle.dump({
+                    "version": 1, "dimension": 4,
+                    "embeddings": emb, "doc_ids": ["a", "b"],
+                    "metadata": [{}, {}],
+                }, f)
+
+            with pytest.warns(DeprecationWarning):
+                store = NumpyVectorStore.load(path)
+            assert store.dimension == 4
+            assert store.count == 2
+            assert "a" in store and "b" in store
+
     def test_update_existing(self):
         from semlix.semantic.stores import NumpyVectorStore
         
@@ -444,11 +476,92 @@ class TestHybridSearchIntegration:
         )
         
         results = searcher.search("python programming", limit=3)
-        
+
         assert len(results) <= 3
         assert all(hasattr(r, 'score') for r in results)
         assert all(hasattr(r, 'stored_fields') for r in results)
-    
+
+    def test_parallel_matches_sequential(self, semlix_index, vector_store):
+        # Phase 2.1: running the two searches concurrently must produce the
+        # exact same ranking as running them sequentially.
+        from semlix.semantic import HybridSearcher
+
+        provider = MockEmbeddingProvider(dimension=384)
+        searcher = HybridSearcher(
+            index=semlix_index, vector_store=vector_store,
+            embedding_provider=provider, default_field="content", alpha=0.5,
+        )
+
+        par = searcher.search("python programming", limit=5, parallel=True)
+        seq = searcher.search("python programming", limit=5, parallel=False)
+
+        assert [(r.doc_id, round(r.score, 6)) for r in par] == \
+               [(r.doc_id, round(r.score, 6)) for r in seq]
+
+    def test_lexical_only_skips_embedder(self, semlix_index, vector_store):
+        # Phase 2.1: alpha=0 (lexical only) must not call the embedder at all.
+        from semlix.semantic import HybridSearcher
+
+        class CountingProvider(MockEmbeddingProvider):
+            def __init__(self, dimension=384):
+                super().__init__(dimension)
+                self.encode_calls = 0
+
+            def encode(self, texts, **kwargs):
+                self.encode_calls += 1
+                return super().encode(texts, **kwargs)
+
+        provider = CountingProvider(dimension=384)
+        searcher = HybridSearcher(
+            index=semlix_index, vector_store=vector_store,
+            embedding_provider=provider, default_field="content",
+        )
+
+        results = searcher.search_lexical_only("python", limit=3)
+        assert provider.encode_calls == 0
+        assert all(r.semantic_score is None for r in results)
+
+    def test_semantic_only_returns_results(self, semlix_index, vector_store):
+        # Phase 2.1: alpha=1 (semantic only) skips the lexical search but still
+        # returns ranked results.
+        from semlix.semantic import HybridSearcher
+
+        provider = MockEmbeddingProvider(dimension=384)
+        searcher = HybridSearcher(
+            index=semlix_index, vector_store=vector_store,
+            embedding_provider=provider, default_field="content",
+        )
+
+        results = searcher.search_semantic_only("python", limit=3)
+        assert len(results) >= 1
+        assert all(r.lexical_score is None for r in results)
+
+    def test_query_embedding_cache(self, semlix_index, vector_store):
+        # Phase 2.3: repeating a query must not re-encode it.
+        from semlix.semantic import HybridSearcher
+
+        class CountingProvider(MockEmbeddingProvider):
+            def __init__(self, dimension=384):
+                super().__init__(dimension)
+                self.encode_calls = 0
+
+            def encode(self, texts, **kwargs):
+                self.encode_calls += 1
+                return super().encode(texts, **kwargs)
+
+        provider = CountingProvider(dimension=384)
+        searcher = HybridSearcher(
+            index=semlix_index, vector_store=vector_store,
+            embedding_provider=provider, default_field="content", alpha=1.0,
+        )
+
+        searcher.search("python programming", limit=3)
+        assert provider.encode_calls == 1
+        searcher.search("python programming", limit=3)  # cache hit
+        assert provider.encode_calls == 1
+        searcher.search("different query", limit=3)     # cache miss
+        assert provider.encode_calls == 2
+
     def test_lexical_only_search(self, semlix_index, vector_store):
         from semlix.semantic import HybridSearcher
         

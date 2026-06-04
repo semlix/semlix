@@ -146,6 +146,10 @@ class BM25sStore:
         self.corpus_texts = []
         self.doc_ids = []
         self.stored_fields_map = {}
+        # Per-document token cache, parallel to corpus_texts. Tokenizing is the
+        # dominant indexing cost, so we cache it and only tokenize new documents
+        # on add() instead of re-tokenizing the whole corpus. (PERFORMANCE.md 2.2)
+        self.corpus_tokens = []
 
         # Ensure index directory exists
         self.index_dir.mkdir(parents=True, exist_ok=True)
@@ -302,6 +306,18 @@ class BM25sStore:
             tokens.append(token.text)
         return tokens
 
+    def _sync_token_cache(self) -> None:
+        """Ensure corpus_tokens lines up with corpus_texts.
+
+        Cheap no-op when already in sync (the normal incremental path). Only
+        does work when the cache is stale — e.g. after load(), which restores
+        corpus_texts but not the tokens.
+        """
+        if len(self.corpus_tokens) != len(self.corpus_texts):
+            self.corpus_tokens = [
+                self._tokenize_with_analyzer(text) for text in self.corpus_texts
+            ]
+
     def _extract_field_text(self, doc: Dict[str, Any]) -> str:
         """Extract searchable text from document fields.
 
@@ -357,19 +373,22 @@ class BM25sStore:
             new_ids.append(doc_id)
             self.stored_fields_map[doc_id] = doc
 
-        # Update corpus and doc IDs
+        # Keep the token cache aligned with the existing corpus. On the normal
+        # incremental path it's already in sync (no-op); after a load() it starts
+        # empty, so rebuild it once here.
+        self._sync_token_cache()
+
+        # Update corpus and doc IDs, tokenizing ONLY the new documents.
         self.corpus_texts.extend(new_texts)
         self.doc_ids.extend(new_ids)
+        self.corpus_tokens.extend(
+            self._tokenize_with_analyzer(text) for text in new_texts
+        )
 
-        # Tokenize corpus using Whoosh analyzer
-        corpus_tokens = [
-            self._tokenize_with_analyzer(text)
-            for text in self.corpus_texts
-        ]
-
-        # Create or update retriever
+        # bm25s has no incremental index, so rebuild it — but from the cached
+        # tokens, not by re-tokenizing the whole corpus.
         self.retriever = bm25s.BM25(method=self.method, k1=self.k1, b=self.b, delta=self.delta)
-        self.retriever.index(corpus_tokens)
+        self.retriever.index(self.corpus_tokens)
 
     def search(
         self,
@@ -396,14 +415,19 @@ class BM25sStore:
         if not self.doc_ids:
             return []
 
-        # Tokenize query
+        # Tokenize query with the same Whoosh analyzer used at index time, then
+        # retrieve. The index is built from raw token lists (see add_documents),
+        # so retrieve() takes the matching list-of-token-lists format directly —
+        # do NOT route through bm25s.tokenize(), which expects raw strings and
+        # whose signature changed across bm25s versions (no more update_vocab).
         query_tokens = self._tokenize_with_analyzer(query)
 
+        # bm25s raises if k exceeds the corpus size; clamp so callers can ask
+        # for more results than there are documents without crashing.
+        k = min(k, len(self.doc_ids))
+
         # Search
-        results, scores = self.retriever.retrieve(
-            bm25s.tokenize([query_tokens], update_vocab=False),
-            k=k
-        )
+        results, scores = self.retriever.retrieve([query_tokens], k=k)
 
         # Build result objects
         search_results = []
@@ -453,19 +477,17 @@ class BM25sStore:
         except ValueError:
             return False
 
-        # Remove from all structures
+        # Remove from all structures (keep the token cache aligned).
+        self._sync_token_cache()
         del self.corpus_texts[idx]
         del self.doc_ids[idx]
+        del self.corpus_tokens[idx]
         del self.stored_fields_map[doc_id]
 
-        # Rebuild index
+        # Rebuild index from the cached tokens (no re-tokenization).
         if self.corpus_texts:
-            corpus_tokens = [
-                self._tokenize_with_analyzer(text)
-                for text in self.corpus_texts
-            ]
             self.retriever = bm25s.BM25(method=self.method, k1=self.k1, b=self.b, delta=self.delta)
-            self.retriever.index(corpus_tokens)
+            self.retriever.index(self.corpus_tokens)
         else:
             self.retriever = None
 
@@ -488,12 +510,9 @@ class BM25sStore:
         if not self.corpus_texts:
             return
 
-        corpus_tokens = [
-            self._tokenize_with_analyzer(text)
-            for text in self.corpus_texts
-        ]
+        self._sync_token_cache()
         self.retriever = bm25s.BM25(method=self.method, k1=self.k1, b=self.b, delta=self.delta)
-        self.retriever.index(corpus_tokens)
+        self.retriever.index(self.corpus_tokens)
 
     def close(self) -> None:
         """Close the store and free resources."""

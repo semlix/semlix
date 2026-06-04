@@ -6,7 +6,9 @@ suitable for small to medium datasets (< 100k vectors).
 
 from __future__ import annotations
 
-import pickle
+import json
+import pickle  # only for reading legacy (pre-2026) pickle stores
+import warnings
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -239,7 +241,9 @@ class NumpyVectorStore:
         mask = np.ones(len(self._doc_ids), dtype=bool)
         mask[indices_to_remove] = False
         
-        self._embeddings = self._embeddings[mask]
+        # Boolean-mask slicing yields a non-contiguous array, which slows the
+        # dot-product in search(). Force a C-contiguous copy. (PERFORMANCE.md 2.4)
+        self._embeddings = np.ascontiguousarray(self._embeddings[mask])
         self._doc_ids = [d for i, d in enumerate(self._doc_ids) if mask[i]]
         self._metadata = [m for i, m in enumerate(self._metadata) if mask[i]]
         
@@ -276,43 +280,84 @@ class NumpyVectorStore:
     
     def save(self, path: Path | str) -> None:
         """Persist the vector store to disk.
-        
+
+        Uses a pickle-free ``.npz`` container (numpy arrays + a JSON sidecar for
+        the doc IDs and metadata), so loading never executes arbitrary code —
+        important when an index may be shared or loaded from untrusted sources.
+
         Args:
             path: Path to save the store to
         """
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        
-        data = {
-            "version": 1,
+
+        embeddings = self._embeddings
+        if embeddings is None:
+            embeddings = np.empty((0, self._dimension), dtype=np.float32)
+
+        # doc_ids + metadata go through JSON (no pickle); stored as a byte array
+        # inside the npz so everything lives in one file.
+        sidecar = json.dumps({
+            "version": 2,
             "dimension": self._dimension,
-            "embeddings": self._embeddings,
             "doc_ids": self._doc_ids,
             "metadata": self._metadata,
-        }
-        
+        }).encode("utf-8")
+
+        # Write through a file handle so numpy uses the exact path the caller
+        # passed (passing a path string makes np.savez append ".npz").
         with open(path, "wb") as f:
-            pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
-    
+            np.savez(
+                f,
+                embeddings=embeddings,
+                sidecar=np.frombuffer(sidecar, dtype=np.uint8),
+            )
+
     @classmethod
     def load(cls, path: Path | str) -> "NumpyVectorStore":
         """Load a vector store from disk.
-        
+
+        Reads the pickle-free ``.npz`` format written by :meth:`save`. Legacy
+        pickle files (written before the format change) are still read, with a
+        warning; re-save them to migrate.
+
         Args:
             path: Path to load the store from
-            
+
         Returns:
             Loaded NumpyVectorStore instance
         """
+        path = Path(path)
+        try:
+            with np.load(path, allow_pickle=False) as npz:
+                sidecar = json.loads(bytes(npz["sidecar"]).decode("utf-8"))
+                embeddings = npz["embeddings"]
+            store = cls(dimension=sidecar["dimension"])
+            store._embeddings = embeddings if len(embeddings) else None
+            store._doc_ids = list(sidecar["doc_ids"])
+            store._metadata = list(sidecar["metadata"])
+        except Exception:
+            # Fall back to the legacy pickle format.
+            store = cls._load_legacy_pickle(path)
+
+        store._id_to_idx = {doc_id: i for i, doc_id in enumerate(store._doc_ids)}
+        return store
+
+    @classmethod
+    def _load_legacy_pickle(cls, path: Path) -> "NumpyVectorStore":
+        warnings.warn(
+            "Loading a legacy pickle-format vector store from %s. Re-save it to "
+            "migrate to the safe .npz format (pickle loading is deprecated)."
+            % path,
+            DeprecationWarning,
+            stacklevel=2,
+        )
         with open(path, "rb") as f:
             data = pickle.load(f)
-        
         store = cls(dimension=data["dimension"])
         store._embeddings = data["embeddings"]
         store._doc_ids = data["doc_ids"]
         store._metadata = data["metadata"]
-        store._id_to_idx = {doc_id: i for i, doc_id in enumerate(store._doc_ids)}
-        
         return store
     
     def __len__(self) -> int:

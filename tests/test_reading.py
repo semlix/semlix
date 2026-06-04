@@ -504,3 +504,19 @@ def test_term_inspection_multi_reader():
             w.merge = False
 
         _check_inspection_results(ix)
+
+
+def test_doc_field_length_reader():
+    # PERFORMANCE.md 3.3: the pre-bound length accessor must return exactly the
+    # same lengths as doc_field_length() for every document.
+    schema = fields.Schema(content=fields.TEXT)
+    with TempIndex(schema) as ix:
+        with ix.writer() as w:
+            w.add_document(content=u("alpha beta gamma"))
+            w.add_document(content=u("alpha"))
+            w.add_document(content=u("alpha beta gamma delta epsilon"))
+
+        with ix.reader() as r:
+            getlen = r.doc_field_length_reader("content")
+            for docnum in r.all_doc_ids():
+                assert getlen(docnum) == r.doc_field_length(docnum, "content", 1)
