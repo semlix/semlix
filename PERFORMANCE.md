@@ -91,8 +91,27 @@ during modernization.
 at `Projects/semlix/.venv`, with `bm25s` + `PyStemmer` installed so the bm25
 tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycopg2).
 
-**Next up:** Phase 3.2 (matcher `.id()` cache / `__slots__`), the deeper
-field-length reader bypass (3.3 remainder), and Phase 6 native extensions.
+- **Phase 6 (foundation done, tested both ways):** optional **mypyc** native
+  acceleration — `SEMLIX_COMPILE=1` compiles a curated `NATIVE_MODULES` set to
+  C extensions; pure-Python is the default and the automatic fallback (see
+  `NATIVE.md`). Verified set: `util/varints.py`, `util/text.py`,
+  `automata/lev.py`, `support/levenshtein.py` — full suite **648 passed** both
+  compiled and interpreted. Gains on these leaf ops are modest (~1.1–1.2×);
+  they're the foundation. Build artifacts gitignored.
+  - Found while compiling: `varint_to_int` had a latent **Python-3 bug**
+    (`ord()` on bytes elements — crashes on py3); fixed + regression test.
+    `read_varint` now indexes instead of `ord()`.
+  - Key lesson encoded in NATIVE.md: a module compiling cleanly under mypyc does
+    NOT mean it behaves identically — `idsets.py` (`__nonzero__`/`array`) and
+    `numeric.py` (`math.ceil`) compile but break behaviorally, so they stay
+    interpreted. Every addition must keep the suite green *with the `.so`
+    present*.
+  - *Remaining (the real step-change):* make the hot cluster (`formats.py`,
+    `codec/whoosh3.py`, analysis pipeline) mypyc-safe and compile it — needs
+    per-module type/behavior fixes.
+
+**Next up:** make the hot indexing/query cluster mypyc-safe (Phase 6 step-change),
+Phase 3.2 (matcher `.id()` cache / `__slots__`).
 
 ---
 

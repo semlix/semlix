@@ -6,3 +6,8 @@ tmp/
 .venv/
 venv/
 .pytest_cache/
+# native build artifacts (mypyc; SEMLIX_COMPILE=1)
+*.so
+build/
+src/build/
+*__mypyc.c
