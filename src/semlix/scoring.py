@@ -200,14 +200,23 @@ class WeightLengthScorer(BaseScorer):
         if not searcher.schema[fieldname].scorable:
             return WeightScorer(ti.max_weight())
 
-        self.dfl = lambda docid: searcher.doc_field_length(docid, fieldname, 1)
+        # Resolve a fast per-field length accessor (docnum -> length) once, so
+        # score() — called once per matched document — does a single column
+        # lookup instead of dispatching through the searcher/reader/codec layers
+        # and re-resolving the length column on every call. (PERFORMANCE.md 3.3)
+        reader = getattr(searcher, "ixreader", None)
+        flr = getattr(reader, "doc_field_length_reader", None)
+        if flr is not None:
+            self._dfl = flr(fieldname)
+        else:
+            self._dfl = lambda docid: searcher.doc_field_length(docid, fieldname, 1)
         self._maxquality = self._score(ti.max_weight(), ti.min_length())
 
     def supports_block_quality(self):
         return True
 
     def score(self, matcher):
-        return self._score(matcher.weight(), self.dfl(matcher.id()))
+        return self._score(matcher.weight(), self._dfl(matcher.id()))
 
     def max_quality(self):
         return self._maxquality

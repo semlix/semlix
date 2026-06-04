@@ -444,6 +444,14 @@ class PerDocumentReader(object):
     def doc_field_length(self, docnum, fieldname, default=0):
         raise NotImplementedError
 
+    def field_length_reader(self, fieldname):
+        """Return a ``docnum -> field length`` callable for fast repeated
+        lookups. The base implementation wraps :meth:`doc_field_length`; codecs
+        that store lengths in a column should override this to bind the column
+        reader once instead of re-resolving it per call.
+        """
+        return lambda docnum: self.doc_field_length(docnum, fieldname, 1)
+
     @abstractmethod
     def field_length(self, fieldname):
         raise NotImplementedError

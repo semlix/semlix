@@ -32,7 +32,7 @@ from math import log
 from bisect import bisect_right
 from heapq import heapify, heapreplace, heappop, nlargest
 
-from cached_property import cached_property
+from functools import cached_property  # stdlib since Python 3.8
 
 from semlix import columns
 from semlix.compat import abstractmethod
@@ -415,6 +415,16 @@ class IndexReader(object):
         """
         raise NotImplementedError
 
+    def doc_field_length_reader(self, fieldname):
+        """Return a ``docnum -> field length`` callable for fast repeated
+        lookups of a single field's lengths. Scorers call this once and then
+        invoke the result per matched document, avoiding the per-call dispatch
+        of :meth:`doc_field_length`. The base implementation just wraps
+        ``doc_field_length``; readers backed by a length column override it with
+        a pre-bound, faster accessor.
+        """
+        return lambda docnum: self.doc_field_length(docnum, fieldname, 1)
+
     def first_id(self, fieldname, text):
         """Returns the first ID in the posting list for the given term. This
         may be optimized in certain backends.
@@ -734,6 +744,11 @@ class SegmentReader(IndexReader):
         if self.is_closed:
             raise ReaderClosed
         return self._perdoc.doc_field_length(docnum, fieldname, default)
+
+    def doc_field_length_reader(self, fieldname):
+        if self.is_closed:
+            raise ReaderClosed
+        return self._perdoc.field_length_reader(fieldname)
 
     def has_vector(self, docnum, fieldname):
         if self.is_closed:
