@@ -63,9 +63,13 @@ class Format(object):
         self.options = options
 
     def __eq__(self, other):
-        return (other
+        # Compare the instance attributes explicitly rather than via __dict__:
+        # field_boost + options are the only per-instance state on every Format
+        # subclass, and mypyc-compiled (native) classes don't expose __dict__.
+        return (other is not None
                 and self.__class__ is other.__class__
-                and self.__dict__ == other.__dict__)
+                and self.field_boost == other.field_boost
+                and self.options == other.options)
 
     def __repr__(self):
         return "%s(boost=%s)" % (self.__class__.__name__, self.field_boost)

@@ -106,9 +106,15 @@ tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycop
     arithmetic (also removes a latent float-rounding edge in `bits_required`).
   - Key lesson (in NATIVE.md): compiling cleanly ≠ behaving identically — every
     addition must keep the suite green *with the `.so` present*.
-  - *Remaining (the real step-change):* make the hot cluster (`formats.py`,
-    `codec/whoosh3.py`, analysis pipeline) mypyc-safe and compile it — needs
-    per-module type/behavior fixes.
+  - *Hot-cluster ceiling found:* `formats.py` + the analysis modules compile
+    cleanly under mypyc, but the cluster is **subclassed by interpreted code**
+    (every analyzer/tokenizer/filter in `lang/`, user analyzers), and mypyc
+    forbids "interpreted classes inheriting from compiled" at import. So the big
+    indexing win needs either `@mypyc_attr(allow_interpreted_subclasses=True)`
+    on the base classes (which costs dispatch speed) or compiling the whole
+    subclass tree (impossible for user analyzers) — a larger refactor, not a
+    drop-in. `formats.__eq__` was made `__dict__`-free so formats is mypyc-ready
+    when that lands. See NATIVE.md.
 
 **Next up:** make the hot indexing/query cluster mypyc-safe (Phase 6 step-change),
 Phase 3.2 (matcher `.id()` cache / `__slots__`).

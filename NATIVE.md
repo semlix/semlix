@@ -44,6 +44,25 @@ test suite when compiled):
 The large wins still live in the hot indexing/query cluster (`formats.py`,
 `codec/whoosh3.py`, the analysis pipeline) — see PERFORMANCE.md.
 
+### Why the hot cluster isn't compiled (yet)
+
+The analysis pipeline, codec, and matchers all compile under mypyc, but their
+classes are **subclassed by interpreted code** — every analyzer/tokenizer/filter
+in `lang/`, `analysis/analyzers.py`, `morph.py`, plus any user-defined analyzer.
+mypyc raises `TypeError: interpreted classes cannot inherit from compiled` at
+import time. Unlocking this requires either:
+
+- decorating the base classes (`Composable`, `Codec`, `Matcher`, …) with
+  `@mypyc_attr(allow_interpreted_subclasses=True)` — which disables fast vtable
+  dispatch on those classes, eating much of the win; or
+- compiling the entire subclass tree, which isn't possible for user-defined
+  analyzers.
+
+`formats.py` is already mypyc-ready (its `__eq__` avoids `__dict__`, which native
+classes lack) but is left out of `NATIVE_MODULES`: compiled on its own it shows
+no gain, because `word_values()` immediately calls back into the interpreted
+analyzer. It becomes worthwhile only once the analysis pipeline is compiled too.
+
 ## Adding a module
 
 mypyc is stricter than CPython: a module can compile cleanly yet **behave

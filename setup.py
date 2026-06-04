@@ -36,6 +36,15 @@ NATIVE_MODULES = [
     "src/semlix/automata/lev.py",
     "src/semlix/support/levenshtein.py",
 ]
+# NOTE: the hot OO cluster (analysis/*, codec/whoosh3, matching/*) is NOT here.
+# Those modules compile, but their classes are subclassed by interpreted code
+# (every analyzer/tokenizer/filter in lang/, user-defined analyzers, etc.), and
+# mypyc forbids "interpreted classes inheriting from compiled". Unlocking them
+# needs @mypyc_attr(allow_interpreted_subclasses=True) throughout (with its own
+# dispatch cost) or compiling the whole subclass tree — a larger effort tracked
+# in PERFORMANCE.md. formats.py is mypyc-ready (see its __eq__) but excluded for
+# now: compiled alone it shows no gain because word_values() calls back into the
+# interpreted analyzer.
 
 
 def _build_ext_modules():
