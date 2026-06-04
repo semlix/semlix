@@ -27,7 +27,7 @@
 # policies, either expressed or implied, of Alberto Ferrer.
 
 """
-Standalone, repeatable performance baseline for the semlix core (Whoosh) engine.
+Standalone, repeatable performance baseline for the semlix core engine.
 
 Measures the three things PERFORMANCE.md Phase 0 needs before any optimization:
   * indexing throughput   (docs/sec)

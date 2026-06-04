@@ -56,10 +56,20 @@ capabilities while honoring its pure-Python philosophy.
 This software is licensed under the terms of the simplified BSD (A.K.A. "two
 clause" or "FreeBSD") license. See LICENSE.txt for information.
 
+Two lexical engines
+===================
+
+semlix has two lexical engines behind the same ``Index`` protocol: the pure-Python
+**semlix core** (full feature set — query language, phrases, facets, highlighting,
+disk-based/incremental) and a **bm25s** engine (in-memory BM25, ~40x faster to
+index and ~57x faster to query, but bag-of-words only). The semantic / hybrid
+layer works with either. See the engine guide (``docs/source/engines.rst``) to
+choose.
+
 Installing semlix
 =================
 
-Install from PyPI: https://pypi.org/project/semlix/
+Requires **Python 3.9+**. Install from PyPI: https://pypi.org/project/semlix/
 
 Basic installation::
 

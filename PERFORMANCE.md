@@ -112,7 +112,7 @@ tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycop
 - **Phase 6 (foundation done, tested both ways):** optional **mypyc** native
   acceleration — `SEMLIX_COMPILE=1` compiles a curated `NATIVE_MODULES` set to
   C extensions; pure-Python is the default and the automatic fallback (see
-  `NATIVE.md`). Verified set (6): `util/varints.py`, `util/numeric.py`,
+  docs/source/native.rst). Verified set (6): `util/varints.py`, `util/numeric.py`,
   `util/text.py`, `idsets.py`, `automata/lev.py`, `support/levenshtein.py` —
   full suite **648 passed** both compiled and interpreted. Build artifacts
   gitignored.
@@ -122,7 +122,7 @@ tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycop
   - `idsets.py` and `numeric.py` were **made mypyc-safe**: dropped the Python-2
     `__nonzero__` (→ annotated `__bool__`), and replaced `math.ceil` with integer
     arithmetic (also removes a latent float-rounding edge in `bits_required`).
-  - Key lesson (in NATIVE.md): compiling cleanly ≠ behaving identically — every
+  - Key lesson (in docs/source/native.rst): compiling cleanly ≠ behaving identically — every
     addition must keep the suite green *with the `.so` present*.
   - *Hot-cluster ceiling found:* `formats.py` + the analysis modules compile
     cleanly under mypyc, but the cluster is **subclassed by interpreted code**
@@ -132,7 +132,7 @@ tests run locally. Suite: **644 passed, 35 skipped** (skips = no Postgres/psycop
     on the base classes (which costs dispatch speed) or compiling the whole
     subclass tree (impossible for user analyzers) — a larger refactor, not a
     drop-in. `formats.__eq__` was made `__dict__`-free so formats is mypyc-ready
-    when that lands. See NATIVE.md.
+    when that lands. See docs/source/native.rst.
 
 **Next up:** make the hot indexing/query cluster mypyc-safe (Phase 6 step-change),
 Phase 3.2 (matcher `.id()` cache / `__slots__`).

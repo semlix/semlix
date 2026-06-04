@@ -25,6 +25,8 @@ Contents
     semantic
     bm25
     unified
+    engines
+    native
     migration
     parsing
     querylang

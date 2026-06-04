@@ -26,7 +26,7 @@
 # those of the authors and should not be interpreted as representing official
 # policies, either expressed or implied, of Alberto Ferrer.
 
-"""Head-to-head: the pure-Python Whoosh core engine vs the bm25s-backed engine.
+"""Head-to-head: the pure-Python semlix core engine vs the bm25s-backed engine.
 
 Same corpus, same schema, measured on this machine. Reports indexing throughput
 and query latency for both, so you can see when the bm25s engine's native
@@ -157,7 +157,7 @@ def main():
 
     print("| engine | index throughput | query p50 (ms) | p95 (ms) | mean (ms) |")
     print("|---|---|---|---|---|")
-    print(row("Whoosh core", args.docs, *core))
+    print(row("semlix core", args.docs, *core))
     if bm:
         print(row("bm25s", args.docs, *bm))
 

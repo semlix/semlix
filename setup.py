@@ -22,11 +22,11 @@ from semlix import versionstring
 #
 # If the extensions aren't built, the .py modules are imported as usual, so the
 # library always works without a compiler. Keep this list to modules that pass
-# mypyc cleanly (see NATIVE.md for how to add more).
+# mypyc cleanly (see docs/source/native.rst).
 # Only modules that both compile cleanly AND pass the full test suite when
 # compiled belong here. Validate any addition with a SEMLIX_COMPILE=1 build +
 # the full pytest run (compiling cleanly is necessary but not sufficient — see
-# NATIVE.md). idsets.py and numeric.py were made mypyc-safe (dropped the py2
+# docs/source/native.rst). idsets.py and numeric.py were made mypyc-safe (dropped the py2
 # __nonzero__, replaced math.ceil with integer arithmetic).
 NATIVE_MODULES = [
     "src/semlix/util/varints.py",

@@ -27,7 +27,7 @@
 # policies, either expressed or implied, of Alberto Ferrer.
 
 """
-cProfile-based hot-loop profiler for the semlix core (Whoosh) engine.
+cProfile-based hot-loop profiler for the semlix core engine.
 
 Phase 0 of PERFORMANCE.md asks us to confirm the *real* hot loops before
 optimizing anything. This profiles two phases separately:

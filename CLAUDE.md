@@ -15,7 +15,7 @@ search** layer. The name = **Sem**antic + **Lex**ical + **Ind**ex.
 - Pure-Python core (no compiled extensions in the inherited engine).
 - Backward compatible with Whoosh APIs — the namespace was renamed `whoosh` →
   `semlix`, module structure preserved.
-- Version `(3, 1, 0)` (see `src/semlix/__init__.py`). License: 2-clause BSD.
+- Version `(3, 2, 0)` (see `src/semlix/__init__.py`). License: 2-clause BSD.
 - Layout: **`src/` layout** — all code under `src/semlix/`. `setup.py` uses
   `package_dir={'': 'src'}`. The git repo root is this directory.
 
@@ -40,7 +40,7 @@ don't claim a speedup you haven't timed.
 semlix contains **two parallel lexical engines**. This is the single most
 important thing to understand before editing.
 
-| | **Whoosh engine (inherited)** | **bm25 engine (new)** |
+| | **semlix core engine (inherited, ex-Whoosh)** | **bm25 engine (new)** |
 |---|---|---|
 | Code | `src/semlix/` core: `index.py`, `writing.py`, `reading.py`, `searching.py`, `codec/`, `filedb/`, `query/`, `matching/`, `scoring.py` | `src/semlix/bm25/`, `src/semlix/stores/bm25s_store.py` |
 | Implementation | Pure Python, custom on-disk inverted index | Wraps the **`bm25s`** library (numpy/Rust-backed, ~1000+ qps) |
@@ -56,7 +56,7 @@ expose the same `Index` protocol (`searcher()`, `writer()`, `schema`,
 index and ~57× faster to query** than the pure-Python core — it's the
 "stupidly fast" path, but it's bag-of-words BM25 in memory (no phrases,
 positions, facets, highlighting, or >RAM/incremental indexes). **See
-[`ENGINES.md`](ENGINES.md) for the decision guide** — default to bm25s for raw
+the engine guide (docs/source/engines.rst) for the decision guide** — default to bm25s for raw
 speed / the lexical leg of hybrid; use the core when you need its rich features.
 
 ---
@@ -65,7 +65,7 @@ speed / the lexical leg of hybrid; use the core when you need its rich features.
 
 ```
 src/semlix/
-  __init__.py            # __version__ = (3,1,0), versionstring()
+  __init__.py            # __version__ = (3,2,0), versionstring()
   index.py               # FileIndex, TOC, create_in/open_dir  — index lifecycle
   writing.py             # SegmentWriter, PostingPool, merge policies, AsyncWriter
   reading.py             # IndexReader, SegmentReader, MultiReader, EmptyReader
@@ -111,7 +111,7 @@ scripts/                 # dev scripts (pylint.ini etc.)
 
 ---
 
-## 4. Core data flow (Whoosh engine)
+## 4. Core data flow (semlix core engine)
 
 **Indexing:** `add_document(**fields)` → `Schema`/`FieldType.index()` yields
 `(btext, freq, weight, vbytes)` → `PostingPool` (buffers + external-sorts) →
