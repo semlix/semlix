@@ -50,6 +50,24 @@ def test_bm25index_add_documents(temp_dir):
     assert ix.doc_count() == 2
 
 
+def test_bm25writer_commit_accepts_merge(temp_dir):
+    """Regression: HybridIndexWriter commits with ``merge=`` (a core-writer
+    kwarg). BM25Writer must accept and ignore it — bm25s has no segments."""
+    try:
+        from semlix.bm25 import create_bm25_index
+        from semlix.fields import Schema, TEXT, ID
+    except ImportError:
+        pytest.skip("bm25s not installed")
+
+    schema = Schema(id=ID(stored=True), content=TEXT(stored=True))
+    ix = create_bm25_index(temp_dir, schema)
+
+    writer = ix.writer()
+    writer.add_document(id="1", content="hello world")
+    writer.commit(merge=True)  # must not raise
+    assert ix.doc_count() == 1
+
+
 def test_bm25index_search(temp_dir):
     """Test searching via searcher."""
     try:

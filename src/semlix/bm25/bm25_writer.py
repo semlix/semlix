@@ -183,11 +183,15 @@ class BM25Writer:
         """
         pass
 
-    def commit(self, optimize: bool = False) -> None:
+    def commit(self, optimize: bool = False, merge: bool = True, **kwargs) -> None:
         """Commit changes to the index.
 
         Args:
             optimize: Whether to optimize the index after commit
+            merge: Accepted for compatibility with the core ``IndexWriter``
+                (and callers like ``HybridIndexWriter``); bm25s has no on-disk
+                segments to merge, so it is ignored.
+            **kwargs: Other core-writer commit options, accepted and ignored.
         """
         if self._committed:
             raise RuntimeError("Writer already committed")
