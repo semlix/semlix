@@ -5,6 +5,17 @@ All notable changes to semlix are documented here. The format is based on
 semantic versioning. The single source of truth for the version is
 `__version__` in `src/semlix/__init__.py`.
 
+## [3.2.2] - 2026-07-07
+
+Bug-fix patch.
+
+### Fixed
+- `BM25Writer.commit()` now accepts a `merge` keyword (and `**kwargs`) for
+  compatibility with the core `IndexWriter`. `HybridIndexWriter` commits with
+  `merge=`, so hybrid/semantic search backed by a `BM25Index` previously crashed
+  at commit (`TypeError: commit() got an unexpected keyword argument 'merge'`).
+  bm25s has no on-disk segments, so `merge` is accepted and ignored.
+
 ## [3.2.1] - 2026-06-04
 
 Documentation-only patch (no code changes).
